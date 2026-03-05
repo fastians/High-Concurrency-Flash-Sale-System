@@ -1,0 +1,12 @@
+.venv
+venv
+__pycache__
+*.pyc
+.git
+.env
+*.db
+frontend
+tests
+docs
+*.md
+pytest.ini

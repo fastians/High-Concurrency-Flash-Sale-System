@@ -1,5 +1,26 @@
 # Flash Sale System — AI Agent Build Instructions
 
+## What This Repo Proves
+1. **Consistency** — stock never goes negative under 100K load
+2. **Idempotency** — same request fired 10x = 1 charge
+3. **Availability** — payment failure doesn't kill storefront
+4. **Resilience** — queue survives worker crashes
+
+## How To Run The Proofs
+- `pytest tests/test_consistency.py`  → watch it print the numbers
+- `pytest tests/test_idempotency.py`  → same key, one charge
+- `pytest tests/test_availability.py` → kill worker, store stays up
+- `pytest tests/test_queue.py`        → crash worker, zero lost
+
+## The Non-Negotiables (never change these)
+1. Idempotency check is FIRST — before Redis DECR
+2. Redis DECR must compensate on negative (INCR back)
+3. DB deduction uses WHERE stock > 0
+4. Worker must handle payment failure: rollback both Redis AND DB
+5. POST /orders returns 202 not 200
+
+---
+
 ## What You Are Building
 
 A high-concurrency flash sale backend + UI demo where 100,000 simulated users
@@ -23,22 +44,28 @@ Do NOT use any other frameworks or databases. Stick exactly to this stack.
 
 ## Project Structure
 
-Create exactly this file structure. Do not add extra files.
+Create exactly this file structure. Do not add extra files. (Implemented repos may use `backend/app/` as the Python package with `main.py` etc. inside `app/`; run from `backend/` with `uvicorn app.main:app` or `./scripts/run.sh`.)
 
 ```
-flash-sale/
+flash-sale/   (or repo root: demo/)
 ├── backend/
-│   ├── main.py              ← FastAPI app + all routes
-│   ├── database.py          ← PostgreSQL models + connection
-│   ├── redis_client.py      ← Redis connection + inventory gate
-│   ├── queue_worker.py      ← async worker that processes orders
-│   ├── idempotency.py       ← idempotency key check + store
-│   └── simulator.py         ← fires 100K concurrent fake requests
+│   ├── app/                 ← or top-level in backend/
+│   │   ├── main.py          ← FastAPI app + all routes
+│   │   ├── database.py      ← PostgreSQL or SQLite + connection
+│   │   ├── redis_client.py  ← Redis or in-memory + inventory gate
+│   │   ├── queue_worker.py  ← async worker that processes orders
+│   │   ├── idempotency.py   ← idempotency key check + store
+│   │   └── simulator.py     ← fires 100K concurrent fake requests
+│   ├── docs/                ← SYSTEM_DESIGN, API_REFERENCE, REQUIREMENTS_AND_TESTING
+│   ├── scripts/             ← run.sh, run-with-docker.sh, simulate.sh, test.sh
+│   ├── tests/               ← test_consistency, test_idempotency, test_availability, test_queue
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── docker-compose.yml   ← postgres + redis
+│   ├── .env
+│   └── README.md
 ├── frontend/
-│   └── index.html           ← single page live dashboard UI
-├── docker-compose.yml       ← postgres + redis services
-├── requirements.txt         ← all python dependencies
-├── .env                     ← environment variables
+│   └── index.html           ← single page live dashboard UI (or separate React app)
 └── README.md                ← how to run in 3 commands
 ```
 
@@ -457,37 +484,14 @@ Import `Chart.js` from cdnjs for the live inventory chart.
 
 ## Step 11 — README.md
 
-```markdown
-# Flash Sale System
+Repo root README should include:
 
-High-concurrency flash sale: 100,000 users, 1,000 items, same second.
+- **Run in 3 commands:** From `backend/`: `./scripts/run.sh` (or `docker compose up -d` then `uvicorn app.main:app --reload` from backend). Open http://localhost:8000 and click Run simulation / START SALE.
+- **What it proves:** Consistency (no oversell), idempotency, availability, queue resilience — with pointers to dashboard Run test buttons or `pytest tests/`.
+- **What it demonstrates:** Redis DECR gate, queue + 4 workers, idempotency keys, two-phase confirm.
+- **Docs:** Link to `backend/README.md`, `backend/docs/` (SYSTEM_DESIGN, API_REFERENCE, REQUIREMENTS_AND_TESTING).
 
-## Run in 3 commands
-
-\`\`\`bash
-docker-compose up -d
-pip install -r requirements.txt
-uvicorn backend.main:app --reload
-\`\`\`
-
-Open http://localhost:8000 and click START SALE.
-
-## What it demonstrates
-
-- Redis atomic DECR as inventory gate (no overselling)
-- Queue-based order processing (storefront stays fast)
-- Idempotency keys (no double charges on retry)
-- Two-phase confirmation (Redis gate + DB source of truth)
-- 4 concurrent async workers processing orders
-
-## Architecture
-
-100K requests → Redis DECR gate → 99K rejected instantly
-                               → 1K pushed to queue
-                               → Workers process async
-                               → DB updated as source of truth
-\`\`\`
-```
+Optional: support **no-Docker** run with SQLite + in-memory Redis (`USE_SQLITE=1`, `REDIS_URL=memory` in `.env`).
 
 ---
 
