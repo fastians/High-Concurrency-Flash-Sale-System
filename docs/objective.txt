@@ -1,0 +1,24 @@
+The Challenge: Design a "High-Concurrency Flash Sale System" The goal is to design the backend for a platform capable of handling a "Flash Sale" (e.g., Black Friday), 
+
+
+where 100,000 users try to buy 1,000 units of a high-demand item at the same second. 
+
+
+
+Functional Requirements Product Catalog: Browse items and check real-time availability.
+Shopping Cart: Manage transient state for users.  
+
+Inventory Management: Ensure exactly-once deduction (no overselling).  
+
+Order Processing: Handle payments and transition to fulfillment.  
+
+Non-Functional Requirements (The "Senior" Focus) Strict Consistency: Unlike ad-bidding, you cannot have "eventual consistency" for inventory. 
+
+You cannot sell 101 items if you only have 100.  
+
+High Availability: The storefront must stay up even if the payment gateway is lagging.  
+
+Idempotency: Re-trying a payment must not charge the user twice.
+
+
+

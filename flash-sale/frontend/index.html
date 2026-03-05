@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flash Sale System</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --card: #12121a;
+      --border: #2a2a35;
+      --green: #00e5a0;
+      --red: #ff4757;
+      --yellow: #ffc107;
+      --text: #e0e0e0;
+      --muted: #888;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 1.5rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+    .btn {
+      font-family: inherit;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      transition: all 0.2s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--green); color: var(--bg); border-color: var(--green); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+    .btn-secondary { background: var(--card); color: var(--text); }
+    .btn-secondary:hover:not(:disabled) { background: #1a1a24; }
+    .buttons { display: flex; gap: 0.75rem; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .card .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; margin-bottom: 0.25rem; }
+    .card .value { font-size: 1.5rem; font-weight: 600; }
+    .card.stock .value { color: var(--green); }
+    .card.orders .value { color: var(--text); }
+    .card.rejected .value { color: var(--red); }
+    .card.revenue .value { color: var(--green); }
+    .chart-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1.5rem;
+      height: 220px;
+    }
+    .chart-wrap .label { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.5rem; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .panel h3 { font-size: 0.8rem; color: var(--muted); margin: 0 0 0.75rem 0; text-transform: uppercase; }
+    .health-item { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.9rem; }
+    .health-item .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .feed { max-height: 200px; overflow-y: auto; }
+    .feed-item { font-size: 0.8rem; margin-bottom: 0.35rem; display: flex; align-items: center; gap: 0.5rem; }
+    .feed-item.accepted { color: var(--green); }
+    .feed-item.rejected { color: var(--red); }
+    .progress-wrap { margin-top: 0.5rem; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+    .progress-bar { height: 100%; background: var(--green); border-radius: 4px; transition: width 0.3s ease; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ Flash Sale System</h1>
+    <div class="buttons">
+      <button id="btnStart" class="btn btn-primary">START SALE</button>
+      <button id="btnReset" class="btn btn-secondary">RESET</button>
+    </div>
+  </header>
+
+  <div class="cards">
+    <div class="card stock">
+      <div class="label">Stock</div>
+      <div class="value" id="stock">0/1000</div>
+      <div class="progress-wrap"><div class="progress-bar" id="progressBar" style="width: 100%"></div></div>
+    </div>
+    <div class="card orders">
+      <div class="label">Orders</div>
+      <div class="value" id="orders">0</div>
+    </div>
+    <div class="card rejected">
+      <div class="label">Rejected</div>
+      <div class="value" id="rejected">0</div>
+    </div>
+    <div class="card revenue">
+      <div class="label">Revenue</div>
+      <div class="value" id="revenue">$0</div>
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="label">Inventory over time</div>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="row">
+    <div class="panel">
+      <h3>System Health</h3>
+      <div class="health-item"><span class="dot" id="redisDot"></span><span id="redisStatus">Redis —</span></div>
+      <div class="health-item"><span class="dot" id="dbDot"></span><span id="dbStatus">DB —</span></div>
+      <div class="health-item"><span class="dot" id="queueDot"></span><span id="queueStatus">Queue —</span></div>
+      <div class="health-item"><span class="dot" id="workersDot"></span><span>Workers ● 4 active</span></div>
+    </div>
+    <div class="panel">
+      <h3>Live Order Feed</h3>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = '';
+    const TOTAL_STOCK = 1000;
+    let chart = null;
+    let stockHistory = [];
+
+    function animateValue(el, newVal, isInt = true) {
+      const current = parseFloat(el.dataset.val || 0);
+      if (current === newVal) return;
+      el.dataset.val = newVal;
+      el.textContent = isInt ? Math.round(newVal).toLocaleString() : newVal;
+    }
+
+    function formatMoney(n) {
+      return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+    }
+
+    async function poll() {
+      try {
+        const [statsRes, eventsRes] = await Promise.all([
+          fetch(API + '/stats'),
+          fetch(API + '/events')
+        ]);
+        const stats = await statsRes.json();
+        const eventsData = await eventsRes.json();
+
+        const redisStock = stats.redis_stock ?? 0;
+        const dbStock = stats.db_stock ?? 0;
+        const queueLen = stats.queue_length ?? 0;
+
+        document.getElementById('stock').textContent = redisStock + '/' + TOTAL_STOCK;
+        document.getElementById('stock').dataset.val = redisStock;
+        document.getElementById('progressBar').style.width = (redisStock / TOTAL_STOCK * 100) + '%';
+
+        animateValue(document.getElementById('orders'), stats.total_orders ?? 0);
+        animateValue(document.getElementById('rejected'), stats.rejected_requests ?? 0);
+        document.getElementById('revenue').textContent = formatMoney(stats.revenue ?? 0);
+
+        document.getElementById('redisStatus').textContent = 'Redis ● ' + (redisStock >= 0 ? 'online' : '—');
+        document.getElementById('dbStatus').textContent = 'DB ● online';
+        document.getElementById('queueStatus').textContent = 'Queue ● ' + queueLen + ' pending';
+
+        document.getElementById('redisDot').style.background = redisStock >= 0 ? 'var(--green)' : 'var(--red)';
+
+        stockHistory.push(redisStock);
+        if (stockHistory.length > 60) stockHistory.shift();
+        if (chart) {
+          chart.data.labels = stockHistory.map((_, i) => i);
+          chart.data.datasets[0].data = stockHistory;
+          chart.update('none');
+        }
+
+        const feed = document.getElementById('feed');
+        const events = (eventsData.events || []).slice().reverse();
+        feed.innerHTML = events.map(e => {
+          const isAccepted = e.type === 'accepted';
+          return '<div class="feed-item ' + e.type + '">' +
+            (isAccepted ? '✅' : '❌') + ' ' + e.user_id + ' ' + (isAccepted ? 'accepted' : 'sold out') +
+            '</div>';
+        }).join('') || '<div class="feed-item" style="color:var(--muted)">No events yet</div>';
+
+        const saleActive = stats.sale_active;
+        document.getElementById('btnStart').disabled = saleActive;
+      } catch (e) {
+        document.getElementById('redisStatus').textContent = 'Redis ● offline';
+        document.getElementById('redisDot').style.background = 'var(--red)';
+      }
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('chart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: [],
+          datasets: [{
+            label: 'Stock',
+            data: [],
+            borderColor: '#00e5a0',
+            backgroundColor: 'rgba(0,229,160,0.1)',
+            fill: true,
+            tension: 0.2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { display: false },
+            y: { min: 0, max: TOTAL_STOCK }
+          }
+        }
+      });
+    }
+
+    document.getElementById('btnStart').onclick = async () => {
+      document.getElementById('btnStart').disabled = true;
+      try {
+        await fetch(API + '/simulate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ total_users: 100000 })
+        });
+      } catch (e) {}
+    };
+
+    document.getElementById('btnReset').onclick = async () => {
+      try {
+        await fetch(API + '/reset', { method: 'POST' });
+        stockHistory = [];
+        poll();
+      } catch (e) {}
+    };
+
+    initChart();
+    setInterval(poll, 500);
+    poll();
+  </script>
+</body>
+</html>
